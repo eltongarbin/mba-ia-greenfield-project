@@ -1,0 +1,20 @@
+# Keep the Node runtime aligned with Dockerfile.dev. FFmpeg and FFprobe are
+# installed from the Debian repositories provided by this Node slim image.
+FROM node:25.6.0-slim
+
+USER root
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends ffmpeg \
+    && ffmpeg -version \
+    && ffprobe -version \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /home/node/app
+RUN chown node:node /home/node/app
+COPY --chown=node:node package.json package-lock.json tsconfig*.json nest-cli.json ./
+COPY --chown=node:node src ./src
+USER node
+RUN npm ci
+RUN npm run build
+
+CMD ["node", "dist/video-worker.main.js"]

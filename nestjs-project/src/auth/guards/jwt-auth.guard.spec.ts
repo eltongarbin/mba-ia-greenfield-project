@@ -1,5 +1,6 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { InvalidTokenException } from '../../common/exceptions/domain.exception';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -66,19 +67,19 @@ describe('JwtAuthGuard', () => {
     );
   });
 
-  it('throws UnauthorizedException when Authorization header is missing', async () => {
+  it('throws InvalidTokenException when Authorization header is missing', async () => {
     const ctx = makeContext({ headers: {} });
-    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
+    await expect(guard.canActivate(ctx)).rejects.toThrow(InvalidTokenException);
   });
 
-  it('throws UnauthorizedException on malformed Bearer token', async () => {
+  it('throws InvalidTokenException on malformed Bearer token', async () => {
     const ctx = makeContext({
       headers: { authorization: 'Bearer not-a-valid-jwt' },
     });
-    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
+    await expect(guard.canActivate(ctx)).rejects.toThrow(InvalidTokenException);
   });
 
-  it('throws UnauthorizedException on expired JWT', async () => {
+  it('throws InvalidTokenException on expired JWT', async () => {
     const expiredToken = jwtService.sign(
       { sub: 'user-1', email: 'a@example.com' },
       { expiresIn: -60 },
@@ -86,6 +87,6 @@ describe('JwtAuthGuard', () => {
     const ctx = makeContext({
       headers: { authorization: `Bearer ${expiredToken}` },
     });
-    await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
+    await expect(guard.canActivate(ctx)).rejects.toThrow(InvalidTokenException);
   });
 });
