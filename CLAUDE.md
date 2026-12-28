@@ -18,13 +18,20 @@ This is a monorepo with two main areas:
 
 See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 
-- **Frontend** (Next.js) → calls API via REST, streams from Object Storage
-- **API** (Nest.js) → business rules, auth, reads/writes DB, uploads to storage, publishes jobs to queue, sends emails
-- **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
-- **Database** (PostgreSQL) → users, channels, videos, comments, likes
-- **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
+- **Frontend** (Next.js) → calls the API via REST, uploads signed multipart parts, and reads media from Object Storage
+- **API** (Nest.js) → business rules, auth, metadata and job persistence, storage signing/verification, stable media URL redirects, and email
+- **Video Worker** (NestJS, FFprobe, FFmpeg) → claims durable processing jobs from PostgreSQL, processes videos, and updates DB/storage
+- **Database** (PostgreSQL) → users, channels, videos, comments, likes, upload sessions, and durable processing jobs
+- **Object Storage** (S3/MinIO) → private source videos and thumbnails
 - **Email Service** (SMTP) → account confirmation and password recovery
+
+## Videos
+
+- Video management is owner-authenticated. Phase 03 creates private drafts and supports multipart uploads directly to private S3-compatible storage; the API signs upload-part URLs and verifies completion.
+- The code declares a maximum upload size of 10,000,000,000 bytes and a 64 MiB part size. Treat these as application limits, not proof of transfer-limit enforcement or compatibility with every storage provider/client; those remain operational verification gates.
+- Successful completion changes the video to `processing` and persists a durable processing job in PostgreSQL. The separate Compose `video-worker` service claims jobs using database leases/`FOR UPDATE SKIP LOCKED`, validates MP4 with H.264/AAC, and generates a thumbnail. No separate message broker is used for this queue.
+- Video states are `draft`, `uploading`, `processing`, `ready`, and `failed`; visibility is `private` or `public`. Do not equate `ready` with `public`: Phase 03 does not publish videos or change visibility. Phase 04 owns visibility/publication; Phase 05 owns unlisted direct-link playback.
+- Public playback/download resolves only `ready` + `public` videos and redirects to a signed object-storage URL. Source files remain private in storage.
 
 ## Docker Networking
 

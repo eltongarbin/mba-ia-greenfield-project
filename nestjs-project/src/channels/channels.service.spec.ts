@@ -1,39 +1,56 @@
 import { QueryFailedError } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import { ChannelsService } from './channels.service';
 import { Channel } from './entities/channel.entity';
 
-function makeManager(overrides: Record<string, jest.Mock> = {}): any {
+type ManagerMock = {
+  findOne: jest.MockedFunction<
+    (
+      entity: typeof Channel,
+      options: { where: { nickname: string } },
+    ) => Promise<Channel | null>
+  >;
+  create: jest.MockedFunction<
+    (entity: typeof Channel, partial: Partial<Channel>) => Channel
+  >;
+  save: jest.MockedFunction<(entity: Channel) => Promise<Channel>>;
+};
+
+function makeManager(overrides: Partial<ManagerMock> = {}): ManagerMock {
   return {
-    findOne: jest.fn(),
-    create: jest.fn(),
-    save: jest.fn(),
+    findOne: jest.fn() as ManagerMock['findOne'],
+    create: jest.fn() as ManagerMock['create'],
+    save: jest.fn() as ManagerMock['save'],
     ...overrides,
   };
 }
 
 function makeChannel(nickname: string): Channel {
-  const c = new Channel();
-  c.id = 'uuid';
-  c.nickname = nickname;
-  c.name = nickname;
-  c.user_id = 'user-id';
-  c.description = null;
-  c.created_at = new Date();
-  c.updated_at = new Date();
-  return c;
+  const channel = new Channel();
+  channel.id = 'uuid';
+  channel.nickname = nickname;
+  channel.name = nickname;
+  channel.user_id = 'user-id';
+  channel.description = null;
+  channel.created_at = new Date();
+  channel.updated_at = new Date();
+  return channel;
 }
 
 function makeUniqueError(): QueryFailedError {
-  const err = new QueryFailedError('INSERT', [], new Error()) as any;
-  err.code = '23505';
-  err.detail = 'Key (nickname)=(abc) already exists.';
-  return err;
+  const driverError = Object.assign(new Error('duplicate nickname'), {
+    code: '23505',
+    detail: 'Key (nickname)=(abc) already exists.',
+  });
+  return new QueryFailedError('INSERT', [], driverError);
 }
 
-function makeDataSource(manager: any): any {
-  return {
-    transaction: jest.fn((cb: (manager: any) => Promise<any>) => cb(manager)),
-  };
+function makeDataSource(manager: ManagerMock): DataSource {
+  const transaction = jest.fn(
+    async (callback: (manager: EntityManager) => Promise<Channel>) =>
+      callback(manager as unknown as EntityManager),
+  );
+  return { transaction } as unknown as DataSource;
 }
 
 describe('ChannelsService', () => {
@@ -49,10 +66,11 @@ describe('ChannelsService', () => {
 
       const result = await service.createChannel('user-id', 'test@example.com');
 
-      expect(manager.findOne).toHaveBeenCalledWith(Channel, {
-        where: { nickname: 'test' },
-      });
-      expect(manager.save).toHaveBeenCalledTimes(1);
+      expect(manager.findOne.mock.calls[0]).toEqual([
+        Channel,
+        { where: { nickname: 'test' } },
+      ]);
+      expect(manager.save.mock.calls).toHaveLength(1);
       expect(result.nickname).toBe('test');
     });
 
@@ -71,8 +89,8 @@ describe('ChannelsService', () => {
 
       const result = await service.createChannel('user-id', 'john@example.com');
 
-      expect(manager.findOne).toHaveBeenCalledTimes(2);
-      expect(manager.save).toHaveBeenCalledTimes(1);
+      expect(manager.findOne.mock.calls).toHaveLength(2);
+      expect(manager.save.mock.calls).toHaveLength(1);
       expect(result.nickname).toMatch(/^john_[a-z0-9]{3}$/);
     });
 
@@ -96,7 +114,7 @@ describe('ChannelsService', () => {
         'alice@example.com',
       );
 
-      expect(manager.save).toHaveBeenCalledTimes(2);
+      expect(manager.save.mock.calls).toHaveLength(2);
       expect(result.nickname).toMatch(/^alice/);
     });
 
@@ -104,8 +122,6 @@ describe('ChannelsService', () => {
       const existing = makeChannel('bob');
       const manager = makeManager({
         findOne: jest.fn().mockResolvedValue(existing),
-        create: jest.fn(),
-        save: jest.fn(),
       });
       const service = new ChannelsService(makeDataSource(manager));
 
@@ -129,7 +145,7 @@ describe('ChannelsService', () => {
       await expect(
         service.createChannel('user-id', 'carol@example.com'),
       ).rejects.toThrow('Connection lost');
-      expect(manager.save).toHaveBeenCalledTimes(1);
+      expect(manager.save.mock.calls).toHaveLength(1);
     });
   });
 });

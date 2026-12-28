@@ -1,28 +1,73 @@
+x-app-environment: &app-environment
+  NODE_ENV: ${NODE_ENV:-development}
+  DOTENV_CONFIG_PATH: /dev/null
+  DB_HOST: db
+  DB_PORT: 5432
+  DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME}
+  DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+  DB_NAME: ${DB_NAME:?Set DB_NAME}
+  STORAGE_ENDPOINT_INTERNAL: http://minio:9000
+  STORAGE_ENDPOINT_PUBLIC: ${STORAGE_ENDPOINT_PUBLIC:-http://localhost:9000}
+  STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+  STORAGE_BUCKET: ${STORAGE_BUCKET:-streamtube-private}
+  STORAGE_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:-streamtube}
+  STORAGE_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:-streamtube-development-secret}
+  STORAGE_PART_URL_EXPIRES_SECONDS: ${STORAGE_PART_URL_EXPIRES_SECONDS:-900}
+  STORAGE_UPLOAD_SESSION_TTL_SECONDS: ${STORAGE_UPLOAD_SESSION_TTL_SECONDS:-86400}
+  STORAGE_READ_URL_EXPIRES_SECONDS: ${STORAGE_READ_URL_EXPIRES_SECONDS:-86400}
+  MAIL_HOST: mailpit
+  MAIL_PORT: 1025
+
 services:
   nestjs-api:
-    build: 
+    profiles: ["app"]
+    build:
       context: .
       dockerfile: Dockerfile.dev
     ports:
-      - 3000:3000
+      - "${API_HOST_PORT:-3000}:3000"
+    environment:
+      <<: *app-environment
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET}
     volumes:
       - .:/home/node/app
+      - api-node-modules:/home/node/app/node_modules
     depends_on:
       db:
         condition: service_healthy
       mailpit:
         condition: service_started
+      minio-bucket-init:
+        condition: service_completed_successfully
+
+  video-worker:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    command: ["node", "-r", "ts-node/register", "-r", "tsconfig-paths/register", "src/video-worker.main.ts"]
+    environment:
+      <<: *app-environment
+    volumes:
+      - .:/home/node/app
+      - worker-node-modules:/home/node/app/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+      minio-bucket-init:
+        condition: service_completed_successfully
 
   db:
     image: postgres:17
     ports:
-      - "5432:5432"
+      - "${DB_HOST_PORT:-5432}:5432"
     environment:
-      - POSTGRES_USER=streamtube
-      - POSTGRES_PASSWORD=streamtube
-      - POSTGRES_DB=streamtube
+      POSTGRES_USER: ${DB_USERNAME:?Set DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME:?Set DB_NAME}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U streamtube"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -30,7 +75,46 @@ services:
   mailpit:
     image: axllent/mailpit
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "${MAILPIT_SMTP_HOST_PORT:-1025}:1025"
+      - "${MAILPIT_UI_HOST_PORT:-8025}:8025"
 
+  minio:
+    build:
+      context: .
+      dockerfile: Dockerfile.minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    ports:
+      - "${STORAGE_HOST_PORT:-9000}:9000"
+      - "${STORAGE_CONSOLE_HOST_PORT:-9001}:9001"
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY_ID:-streamtube}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_ACCESS_KEY:-streamtube-development-secret}
+    volumes:
+      - minio-data:/data
 
+  minio-bucket-init:
+    image: amazon/aws-cli:2.27.50
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        attempt=0;
+        until aws --endpoint-url http://minio:9000 s3api list-buckets >/dev/null 2>&1; do
+          attempt=$$((attempt + 1));
+          [ "$$attempt" -lt 60 ] || { echo "MinIO S3 API did not become ready within 60 seconds" >&2; exit 1; };
+          sleep 1;
+        done;
+        aws --endpoint-url http://minio:9000 s3api head-bucket --bucket "$$STORAGE_BUCKET" >/dev/null 2>&1 ||
+        aws --endpoint-url http://minio:9000 s3api create-bucket --bucket "$$STORAGE_BUCKET"
+    environment:
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY_ID:-streamtube}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_ACCESS_KEY:-streamtube-development-secret}
+      AWS_DEFAULT_REGION: ${STORAGE_REGION:-us-east-1}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-streamtube-private}
+    depends_on:
+      minio:
+        condition: service_started
+
+volumes:
+  minio-data:
+  api-node-modules:
+  worker-node-modules:

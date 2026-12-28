@@ -34,6 +34,30 @@ docker compose exec nestjs-api npm run start:dev
 Services:
 - `nestjs-api` — NestJS API, port `3000`
 - `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
+- `mailpit` — SMTP test service
+- `minio` — S3-compatible private object storage
+- `video-worker` — FFprobe/FFmpeg processing worker
+
+The application-profile services are started with:
+
+```bash
+docker compose --profile app up -d
+```
+
+## Phase 03 - Videos
+
+The `videos` module provides authenticated draft creation and direct multipart uploads to private S3-compatible storage. Upload bytes do not pass through the NestJS API: the API creates the draft/session and signed multipart part URLs, verifies completed uploads, and then records processing jobs.
+
+Processing jobs are durable PostgreSQL rows. The separate `video-worker` service claims jobs using database leases, validates MP4/H.264/AAC media with FFprobe/FFmpeg, persists duration and dimensions, and generates a thumbnail. No separate message broker is used.
+
+Relevant paths:
+
+- API/storage/worker code: `src/videos/`, `src/storage/`, `src/video-worker.main.ts`
+- Compose infrastructure: `compose.yaml`
+- Migrations: `src/database/migrations/`
+- Phase 03 documentation: `../docs/phases/phase-03-videos/`
+
+Video states are `draft`, `uploading`, `processing`, `ready`, and `failed`. Visibility is separate (`private` or `public`); Phase 03 does not treat `ready` as publication. Public playback/download requires `ready` + `public` and redirects to a signed private-storage URL.
 
 All verification and teardown commands run on the **host machine**:
 
