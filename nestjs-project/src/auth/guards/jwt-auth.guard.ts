@@ -1,13 +1,13 @@
 import {
-  CanActivate,
-  ExecutionContext,
   Injectable,
-  UnauthorizedException,
+  type CanActivate,
+  type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { BEARER_PREFIX } from '../auth.constants';
-import { JwtPayload } from '../auth.types';
+import { InvalidTokenException } from '../../common/exceptions/domain.exception';
+import type { JwtPayload } from '../auth.types';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
 @Injectable()
@@ -30,7 +30,7 @@ export class JwtAuthGuard implements CanActivate {
     const authHeader = request.headers?.authorization;
 
     if (!authHeader || !authHeader.startsWith(BEARER_PREFIX)) {
-      throw new UnauthorizedException();
+      throw new InvalidTokenException();
     }
 
     const token = authHeader.slice(BEARER_PREFIX.length);
@@ -40,7 +40,7 @@ export class JwtAuthGuard implements CanActivate {
       request.user = payload;
       return true;
     } catch {
-      throw new UnauthorizedException();
+      throw new InvalidTokenException();
     }
   }
 }

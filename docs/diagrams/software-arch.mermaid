@@ -6,28 +6,25 @@ C4Container
 
     Container_Boundary(c1, "StreamTube") {
         Container(frontend, "Frontend", "Next.js", "Platform interface")
-        Container(api, "API", "Nest.js", "Business rules and authentication")
-        Container(worker, "Video Worker", "FFmpeg", "Processes videos in background")
-        ContainerDb(db, "Database", "PostgreSQL", "Users, channels, videos, comments, likes")
-        ContainerDb(storage, "Object Storage", "S3 or MinIO", "Video files and thumbnails")
-        ContainerQueue(queue, "Message Queue", "TBD", "Enqueues video processing jobs")
+        Container(api, "API", "Nest.js", "Business rules, authentication, upload coordination and stable media URL resolution")
+        Container(worker, "Video Worker", "NestJS, FFprobe, FFmpeg", "Claims durable jobs, validates media and generates thumbnails")
+        ContainerDb(db, "Database", "PostgreSQL", "Users, channels, videos, upload sessions and durable processing jobs")
+        ContainerDb(storage, "Object Storage", "S3 or MinIO", "Private source videos and thumbnails")
     }
 
     System_Ext(email, "Email Service", "Account confirmation and password recovery")
 
     Rel(anonUser, frontend, "Uses", "HTTPS")
     Rel(authUser, frontend, "Uses", "HTTPS")
-    Rel(frontend, api, "Calls", "REST")
-    Rel(frontend, storage, "Streams", "HTTPS")
+    Rel(frontend, api, "Calls API and resolves stable playback/download URLs", "HTTPS/REST")
+    Rel(frontend, storage, "Uploads signed parts and reads signed media URLs", "HTTPS")
 
-    Rel(api, db, "Reads/Writes")
-    Rel(api, storage, "Uploads")
-    Rel(api, queue, "Publishes job")
+    Rel(api, db, "Reads/writes metadata, sessions and processing jobs")
+    Rel(api, storage, "Creates multipart uploads, signs requests and verifies objects", "S3 API")
     Rel(api, email, "Sends email", "SMTP")
 
-    Rel(queue, worker, "Delivers job")
-    Rel(worker, storage, "Reads/Saves")
-    Rel(worker, db, "Updates")
+    Rel(worker, db, "Claims leased jobs and updates processing state")
+    Rel(worker, storage, "Reads source videos and writes thumbnails", "S3 API")
 
     UpdateElementStyle(anonUser, $bgColor="#37474F", $fontColor="#ECEFF1", $borderColor="#78909C")
     UpdateElementStyle(authUser, $bgColor="#37474F", $fontColor="#ECEFF1", $borderColor="#78909C")
@@ -36,7 +33,6 @@ C4Container
     UpdateElementStyle(worker, $bgColor="#AB47BC", $fontColor="#FFFFFF", $borderColor="#8E24AA")
     UpdateElementStyle(db, $bgColor="#42A5F5", $fontColor="#FFFFFF", $borderColor="#1E88E5")
     UpdateElementStyle(storage, $bgColor="#66BB6A", $fontColor="#FFFFFF", $borderColor="#43A047")
-    UpdateElementStyle(queue, $bgColor="#FFA726", $fontColor="#FFFFFF", $borderColor="#FB8C00")
     UpdateElementStyle(email, $bgColor="#78909C", $fontColor="#FFFFFF", $borderColor="#546E7A")
 
     UpdateRelStyle(anonUser, frontend, $textColor="#B0BEC5", $lineColor="#B0BEC5")
@@ -45,9 +41,7 @@ C4Container
     UpdateRelStyle(frontend, storage, $textColor="#B0BEC5", $lineColor="#B0BEC5", $offsetX="-60", $offsetY="10")
     UpdateRelStyle(api, db, $textColor="#B0BEC5", $lineColor="#B0BEC5", $offsetX="-40")
     UpdateRelStyle(api, storage, $textColor="#B0BEC5", $lineColor="#B0BEC5", $offsetY="10")
-    UpdateRelStyle(api, queue, $textColor="#B0BEC5", $lineColor="#B0BEC5", $offsetX="40")
     UpdateRelStyle(api, email, $textColor="#B0BEC5", $lineColor="#B0BEC5")
-    UpdateRelStyle(queue, worker, $textColor="#B0BEC5", $lineColor="#B0BEC5", $offsetX="40")
     UpdateRelStyle(worker, storage, $textColor="#B0BEC5", $lineColor="#B0BEC5", $offsetX="40", $offsetY="10")
     UpdateRelStyle(worker, db, $textColor="#B0BEC5", $lineColor="#B0BEC5", $offsetX="40")
 
