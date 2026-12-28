@@ -1,9 +1,26 @@
 ---
 phase: phase-03-videos
-status: in_progress
+status: complete
 ---
 
 # Phase 03 — Progress
+
+## Verification update — 2026-12-28 (local Compose closure)
+
+- The unavailable `minio/minio` Docker Hub reference was replaced by a pinned, reproducible build from the official GNU AGPLv3 MinIO release binary. A fresh Compose volume started MinIO successfully and bucket initialization completed.
+- `Dockerfile.dev` now starts the NestJS development server instead of leaving the API container idle.
+- PostgreSQL migrations, API, MinIO, Mailpit, and the separate worker were started in Compose. The API root returned 200 and the worker's media-tool preflight completed.
+- Full in-container validation passed: 28 unit/integration suites with 212 tests, 4 E2E suites with 64 tests (plus 2 opt-in/live cases skipped), `npx tsc --noEmit`, and `npm run lint`.
+- The opt-in 10 GB live multipart test passed: 10,000,000,000 bytes, 150 64 MiB-based parts, 779,264-byte final part, MinIO `HeadObject` confirmed 10,000,000,000 bytes, processing state was persisted, and disposable cleanup passed.
+- Idle worker `TERM` exited 0. Active stalled-ffprobe `TERM` was also exercised: shutdown aborted the probe and the container exited 0.
+
+## Verification update — 2026-12-28
+
+- PostgreSQL and Mailpit infrastructure was restarted locally on alternate host ports for verification. The full serial unit/integration suite passed on the host: 28 suites and 212 tests.
+- `npx tsc --noEmit` and `npm run lint` passed.
+- The worker Compose launch override was changed from `node --watch ...` to direct Node/ts-node startup so Docker `TERM` is delivered to the worker process rather than a watch wrapper.
+- Docker Compose could start PostgreSQL and Mailpit, but the configured official MinIO image is not accessible in this execution environment (`minio/minio:RELEASE.2025-09-07T16-13-09Z-cpuv1` is reported by Docker Hub as missing/not authorized). The 10 GB live upload, live storage suite, and active-probe TERM runtime gate therefore remain open in this environment.
+- The Phase 03 status remains **in progress**; this update is evidence, not approval to mark planning validation clean.
 
 ## Checkpoint status
 

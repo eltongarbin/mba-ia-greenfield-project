@@ -11,4 +11,4 @@ USER node
 
 RUN npm ci
 
-CMD [ "tail", "-f", "/dev/null" ] 
+CMD ["npm", "run", "start:dev"]

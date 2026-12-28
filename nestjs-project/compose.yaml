@@ -46,7 +46,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.worker
-    command: ["node", "--watch", "-r", "ts-node/register", "-r", "tsconfig-paths/register", "src/video-worker.main.ts"]
+    command: ["node", "-r", "ts-node/register", "-r", "tsconfig-paths/register", "src/video-worker.main.ts"]
     environment:
       <<: *app-environment
     volumes:
@@ -79,7 +79,9 @@ services:
       - "${MAILPIT_UI_HOST_PORT:-8025}:8025"
 
   minio:
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z-cpuv1
+    build:
+      context: .
+      dockerfile: Dockerfile.minio
     command: ["server", "/data", "--console-address", ":9001"]
     ports:
       - "${STORAGE_HOST_PORT:-9000}:9000"

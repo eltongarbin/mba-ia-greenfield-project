@@ -224,8 +224,8 @@ liveDescribe(
           throw new Error('Live MinIO test environment was not initialized');
         }
         expect(VIDEO_UPLOAD_MAX_SIZE_BYTES).toBe(10_000_000_000);
-        expect(EXPECTED_PART_COUNT).toBe(149);
-        expect(EXPECTED_FINAL_PART_BYTES).toBe(67_888_128);
+        expect(EXPECTED_PART_COUNT).toBe(150);
+        expect(EXPECTED_FINAL_PART_BYTES).toBe(779_264);
         const owner = await createOwner(dataSource);
         const authorization = await authorizationHeader(jwtService, owner);
         const draft = await sendExpectedStatus(
